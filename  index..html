@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bilimdon Quiz</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg1: #1a1040;
+    --bg2: #3b1e8f;
+    --card: rgba(255,255,255,.12);
+    --text: #fff;
+    --accent: #ffd166;
+    --good: #2ecc71;
+    --bad: #ff5d73;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background: linear-gradient(160deg, var(--bg1), var(--bg2));
+    display: flex; justify-content: center;
+  }
+  #app { width: 100%; max-width: 480px; padding: 20px 16px 28px; display: flex; flex-direction: column; }
+  .screen { display: none; flex: 1; flex-direction: column; animation: fade .35s ease; }
+  .screen.active { display: flex; }
+  @keyframes fade { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+  /* Start */
+  .hero { text-align: center; padding: 10px 0 18px; }
+  .emoji-big { font-size: 72px; animation: float 3s ease-in-out infinite; display: inline-block; }
+  @keyframes float { 50% { transform: translateY(-12px) rotate(4deg); } }
+  h1 { margin: 6px 0; font-size: 32px; }
+  .sub { opacity: .8; line-height: 1.5; margin: 0; }
+  .cats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .cat {
+    border: 0; border-radius: 20px; padding: 20px 10px; color: #fff; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    font-size: 18px; font-weight: 800; transition: transform .12s;
+    box-shadow: 0 6px 0 rgba(0,0,0,.25);
+  }
+  .cat:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+  .cat .ic { font-size: 42px; }
+  .cat small { font-size: 12px; font-weight: 600; opacity: .9; }
+
+  .btn {
+    border: 0; border-radius: 16px; padding: 16px 22px; font-size: 18px; font-weight: 700;
+    background: var(--accent); color: #2a1a00; cursor: pointer; width: 100%;
+    transition: transform .1s; box-shadow: 0 6px 0 #c9971f;
+  }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #c9971f; }
+  .btn.ghost { background: var(--card); color: var(--text); box-shadow: none; margin-top: 10px; }
+
+  /* Quiz */
+  .top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 10px; gap: 8px; }
+  .pill { background: var(--card); padding: 6px 12px; border-radius: 999px; font-size: 14px; }
+  .timer { height: 10px; border-radius: 99px; background: var(--card); overflow: hidden; margin-bottom: 18px; }
+  .timer > div { height: 100%; width: 100%; background: linear-gradient(90deg, var(--good), var(--accent), var(--bad)); transform-origin: left; }
+  .question { background: var(--card); border-radius: 20px; padding: 22px 18px; font-size: 21px; font-weight: 700; line-height: 1.35; margin-bottom: 16px; min-height: 110px; display: flex; align-items: center; justify-content: center; text-align: center; }
+  .options { display: grid; gap: 10px; }
+  .opt {
+    border: 2px solid transparent; background: var(--card); color: var(--text);
+    border-radius: 14px; padding: 15px 14px; font-size: 17px; text-align: left; cursor: pointer;
+    transition: transform .1s, background .2s;
+  }
+  .opt:active { transform: scale(.98); }
+  .opt.correct { background: var(--good); animation: pop .4s; }
+  .opt.wrong { background: var(--bad); animation: shake .4s; }
+  .opt.hidden { opacity: .15; pointer-events: none; }
+  .opt:disabled { cursor: default; }
+  @keyframes pop { 50% { transform: scale(1.04); } }
+  @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  .tools { display: flex; gap: 10px; margin-top: 16px; }
+  .tool { flex: 1; border: 0; border-radius: 12px; padding: 12px; background: var(--card); color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .tool:disabled { opacity: .4; }
+  .combo { text-align: center; height: 24px; margin-top: 10px; color: var(--accent); font-weight: 800; }
+
+  /* Result */
+  .result { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; }
+  .score { font-size: 56px; font-weight: 900; color: var(--accent); }
+  .rank { font-size: 22px; font-weight: 700; }
+  .catname { opacity: .8; font-size: 14px; }
+  .stats { display: flex; gap: 10px; width: 100%; margin: 8px 0 14px; }
+  .stat { flex: 1; background: var(--card); border-radius: 14px; padding: 12px 6px; }
+  .stat b { display: block; font-size: 22px; }
+  .stat span { font-size: 12px; opacity: .8; }
+
+  canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+</style>
+</head>
+<body>
+<canvas id="confetti"></canvas>
+<div id="app">
+
+  <section id="start" class="screen active">
+    <div class="hero">
+      <div class="emoji-big">🧠</div>
+      <h1>Bilimdon Quiz</h1>
+      <p class="sub">Yo'nalishni tanla! 10 ta savol, har biriga 15 soniya.<br>Ketma-ket to'g'ri javob bersang, combo bonus olasan 🔥</p>
+    </div>
+    <div class="cats" id="cats"></div>
+  </section>
+
+  <section id="quiz" class="screen">
+    <div class="top">
+      <span class="pill" id="counter">1/10</span>
+      <span class="pill" id="catPill"></span>
+      <span class="pill" id="scoreBox">⭐ 0</span>
+    </div>
+    <div class="timer"><div id="bar"></div></div>
+    <div class="question" id="qText"></div>
+    <div class="options" id="options"></div>
+    <div class="combo" id="combo"></div>
+    <div class="tools">
+      <button class="tool" id="fifty">✂️ 50/50</button>
+      <button class="tool" id="skip">⏭ O'tkazish</button>
+    </div>
+  </section>
+
+  <section id="end" class="screen">
+    <div class="result">
+      <div class="emoji-big" id="endEmoji">🏆</div>
+      <div class="catname" id="endCat"></div>
+      <div class="rank" id="rank"></div>
+      <div class="score" id="finalScore">0</div>
+      <div class="stats">
+        <div class="stat"><b id="sCorrect">0</b><span>To'g'ri</span></div>
+        <div class="stat"><b id="sStreak">0</b><span>Eng uzun seriya</span></div>
+        <div class="stat"><b id="sBest">0</b><span>Rekord</span></div>
+      </div>
+    </div>
+    <button class="btn" id="again">Qayta o'ynash 🔁</button>
+    <button class="btn ghost" id="menu">Boshqa yo'nalish 🧭</button>
+    <button class="btn ghost" id="share">Do'stlarga ulashish 📤</button>
+  </section>
+</div>
+
+<script>
+/* ====== YO'NALISHLAR VA SAVOLLAR (shu yerda o'zgartirsangiz bo'ladi) ======
+   Savol formati: ["Savol", "To'g'ri javob", "Xato1", "Xato2", "Xato3"]
+   Har yo'nalishda kamida 10 ta savol bo'lsin. */
+const CATEGORIES = {
+  tarix: {
+    name: "Tarix", emoji: "🏛", color: "linear-gradient(135deg,#f6a23c,#c2561b)",
+    questions: [
+      ["Amir Temur qaysi shaharda tug'ilgan?", "Shahrisabz (Kesh)", "Samarqand", "Xiva", "Termiz"],
+      ["Amir Temur davlatining poytaxti qaysi shahar edi?", "Samarqand", "Buxoro", "Hirot", "Toshkent"],
+      ["Boburiylar imperiyasiga kim asos solgan?", "Zahiriddin Muhammad Bobur", "Amir Temur", "Akbar", "Mirzo Ulug'bek"],
+      ["O'zbekiston qaysi yili mustaqillikka erishgan?", "1991", "1989", "1993", "1990"],
+      ["Buyuk Ipak yo'li qaysi hududlarni bog'lagan?", "Xitoy va Yevropa", "Hindiston va Afrika", "Rossiya va Yaponiya", "AQSh va Xitoy"],
+      ["Ikkinchi jahon urushi qaysi yili tugagan?", "1945", "1939", "1950", "1943"],
+      ["Mirzo Ulug'bek rasadxonasi qaysi shaharda qurilgan?", "Samarqand", "Buxoro", "Xiva", "Qo'qon"],
+      ["Kolumb Amerikaga birinchi marta qaysi yili yetib borgan?", "1492", "1453", "1517", "1607"],
+      ["Al-Xorazmiy ishlagan \"Donolik uyi\" qaysi shaharda bo'lgan?", "Bag'dod", "Damashq", "Qohira", "Istanbul"],
+      ["Konstantinopol (Istanbul) qaysi yili usmonlilar tomonidan zabt etilgan?", "1453", "1492", "1389", "1526"],
+      ["Navro'z bayrami qaysi sanada nishonlanadi?", "21-mart", "1-yanvar", "1-may", "8-mart"],
+      ["Buxorodagi Ark qal'asi qanday vazifani bajargan?", "Hukmdorlar qarorgohi", "Bozor", "Karvonsaroy", "Kutubxona"],
+      ["Qadimgi Misr fir'avnlari qaysi inshootlarga dafn etilgan?", "Ehromlarga", "Qal'alarga", "G'orlarga", "Saroylarga"],
+      ["Fransuz inqilobi qaysi yili boshlangan?", "1789", "1776", "1812", "1848"],
+      ["Birinchi jahon urushi qaysi yili boshlangan?", "1914", "1905", "1918", "1939"],
+      ["Jaloliddin Manguberdi qaysi davlatning hukmdori bo'lgan?", "Xorazmshohlar davlati", "Somoniylar davlati", "G'aznaviylar davlati", "Qoraxoniylar davlati"],
+      ["Qadimgi Rim imperiyasining markazi qaysi shahar edi?", "Rim", "Afina", "Karfagen", "Iskandariya"],
+      ["Chingizxon qaysi xalqdan chiqqan?", "Mo'g'ullar", "Arablar", "Xitoylar", "Forslar"],
+      ["O'zbekiston Respublikasining birinchi Prezidenti kim?", "Islom Karimov", "Shavkat Mirziyoyev", "Abdulla Oripov", "Said Ahmad"],
+      ["Ikkinchi jahon urushi qaysi yili boshlangan?", "1939", "1941", "1936", "1945"]
+    ]
+  },
+  fan: {
+    name: "Fan", emoji: "🔬", color: "linear-gradient(135deg,#3ad59f,#0b7a75)",
+    questions: [
+      ["Suvning kimyoviy formulasi qanday?", "H₂O", "CO₂", "O₂", "NaCl"],
+      ["Quyosh tizimidagi eng katta sayyora qaysi?", "Yupiter", "Saturn", "Yer", "Neptun"],
+      ["Yorug'lik tezligi taxminan qancha?", "300 000 km/s", "150 000 km/s", "30 000 km/s", "1 000 000 km/s"],
+      ["Katta yoshli odamda nechta suyak bor?", "206", "180", "250", "300"],
+      ["O'simliklar fotosintezda qaysi gazni yutadi?", "Karbonat angidrid", "Kislorod", "Azot", "Vodorod"],
+      ["Kimyoviy elementlar davriy jadvalini kim yaratgan?", "Mendeleyev", "Nyuton", "Eynshteyn", "Darvin"],
+      ["Inson Oyga birinchi marta qaysi yili qadam qo'ygan?", "1969", "1957", "1975", "1961"],
+      ["Tabiatdagi eng qattiq modda qaysi?", "Olmos", "Temir", "Granit", "Kvars"],
+      ["Qaysi sayyora \"Qizil sayyora\" deb ataladi?", "Mars", "Venera", "Merkuriy", "Uran"],
+      ["Inson yuragida nechta kamera bor?", "4", "2", "3", "5"],
+      ["Yerga eng yaqin yulduz qaysi?", "Quyosh", "Sirius", "Proksima Sentavra", "Qutb yulduzi"],
+      ["Inson tanasidagi eng katta organ qaysi?", "Teri", "Jigar", "Yurak", "O'pka"],
+      ["Nafas olishda biz uchun asosan qaysi gaz kerak?", "Kislorod", "Azot", "Vodorod", "Geliy"],
+      ["Suv dengiz sathida necha darajada qaynaydi?", "100 °C", "90 °C", "120 °C", "80 °C"],
+      ["Butun olam tortishish qonunini kim kashf etgan?", "Isaak Nyuton", "Nikola Tesla", "Galileo Galiley", "Mari Kyuri"],
+      ["Eng yengil kimyoviy element qaysi?", "Vodorod", "Geliy", "Litiy", "Kislorod"],
+      ["Yer Quyosh atrofida bir marta to'liq aylanishi uchun qancha vaqt ketadi?", "Taxminan 365 kun", "30 kun", "24 soat", "10 yil"],
+      ["Elektr tokining kuchi qaysi birlikda o'lchanadi?", "Amper", "Vatt", "Om", "Joul"],
+      ["Qaysi sayyoraning halqalari eng mashhur?", "Saturn", "Yupiter", "Mars", "Venera"],
+      ["Dunyodagi eng katta sutemizuvchi hayvon qaysi?", "Ko'k kit", "Fil", "Jirafa", "Qutb ayig'i"]
+    ]
+  },
+  sport: {
+    name: "Sport", emoji: "⚽", color: "linear-gradient(135deg,#4d9bff,#2a3fd1)",
+    questions: [
+      ["Futbolda har jamoadan maydonda nechta o'yinchi bo'ladi?", "11", "9", "10", "12"],
+      ["Olimpiya o'yinlari necha yilda bir marta o'tkaziladi?", "4", "2", "3", "5"],
+      ["2022-yilgi futbol bo'yicha Jahon chempionati g'olibi kim?", "Argentina", "Fransiya", "Braziliya", "Xorvatiya"],
+      ["Basketbolda halqaning yerdan balandligi qancha?", "3,05 metr", "2,5 metr", "2,8 metr", "3,5 metr"],
+      ["Shaxmatda har bir o'yinchida nechta dona bo'ladi?", "16", "12", "20", "32"],
+      ["Quyidagilardan qaysi biri tennisdagi Grand Slam turniri?", "Uimbldon", "Tour de France", "Super Bowl", "Champions League"],
+      ["Marafon masofasi qancha?", "42,195 km", "21 km", "50 km", "30 km"],
+      ["Bokschi Muhammad Alining mashhur laqabi qaysi?", "Eng Buyuk (The Greatest)", "Temir Mayk", "Qora Yo'lbars", "Tez Qo'l"],
+      ["Voleybolda jamoa to'pga ketma-ket ko'pi bilan necha marta tegishi mumkin?", "3", "2", "4", "5"],
+      ["Olimpiya bayrog'idagi halqalar soni nechta?", "5", "4", "6", "7"],
+      ["Futbol bo'yicha Jahon chempionati necha yilda bir marta o'tkaziladi?", "4", "2", "3", "5"],
+      ["Tennisda nol hisobi qanday ataladi?", "Love", "Ace", "Net", "Deuce"],
+      ["Sumo kurashi qaysi mamlakatda eng mashhur?", "Yaponiya", "Xitoy", "Koreya", "Hindiston"],
+      ["Basketbolda jamoadan maydonda bir vaqtda nechta o'yinchi bo'ladi?", "5", "6", "7", "11"],
+      ["Xokkeyda to'p o'rniga nima ishlatiladi?", "Shayba", "Koptok", "Shar", "Halqa"],
+      ["Kristianu Ronaldu qaysi mamlakat futbolchisi?", "Portugaliya", "Ispaniya", "Braziliya", "Argentina"],
+      ["Shaxmatda eng kuchli dona qaysi?", "Farzin", "Fil", "Ot", "Rux"],
+      ["Penalti nuqtasi darvozadan necha metr uzoqlikda joylashgan?", "11 metr", "9 metr", "12 metr", "16 metr"],
+      ["Olimpiada tarixida eng ko'p medal olgan suzuvchi kim?", "Maykl Felps", "Mark Spits", "Yan Torp", "Ryan Lokte"],
+      ["Voleybolda jamoadan maydonda necha o'yinchi bo'ladi?", "6", "5", "7", "11"]
+    ]
+  },
+  it: {
+    name: "IT", emoji: "💻", color: "linear-gradient(135deg,#c77dff,#7b2cbf)",
+    questions: [
+      ["HTML nima uchun ishlatiladi?", "Veb-sahifa tuzilmasini yaratish", "Rasm chizish", "Musiqa tinglash", "Video montaj qilish"],
+      ["CPU nimani anglatadi?", "Markaziy protsessor", "Xotira kartasi", "Video karta", "Tarmoq kabeli"],
+      ["WWW qisqartmasi nimani bildiradi?", "World Wide Web", "World Web Window", "Wide Web Work", "Web World Wire"],
+      ["1 bayt necha bitdan iborat?", "8", "4", "16", "10"],
+      ["Qaysi dasturlash tili nomi ilon bilan bog'liq?", "Python", "Java", "Ruby", "Swift"],
+      ["Wi-Fi nima?", "Simsiz tarmoq texnologiyasi", "Antivirus dasturi", "Brauzer", "Operatsion tizim"],
+      ["Linux operatsion tizimining maskoti qaysi hayvon?", "Pingvin", "Mushuk", "Burgut", "Delfin"],
+      ["Android tizimini qaysi kompaniya ishlab chiqadi?", "Google", "Apple", "Microsoft", "Nokia"],
+      ["Elektron pochtadagi \"@\" belgisi nimani ajratadi?", "Foydalanuvchi nomini domendan", "Sarlavhani matndan", "Faylni papkadan", "Parolni loginndan"],
+      ["CSS nima uchun ishlatiladi?", "Sahifani bezash (uslub berish)", "Ma'lumotlar bazasi yuritish", "Serverni sozlash", "Rasm siqish"],
+      ["Brauzer nima?", "Veb-sahifalarni ochuvchi dastur", "Antivirus", "Matn muharriri", "O'yin dvigateli"],
+      ["RAM nimani bildiradi?", "Tezkor (operativ) xotira", "Qattiq disk", "Protsessor", "Monitor"],
+      ["iPhone'ni qaysi kompaniya ishlab chiqaradi?", "Apple", "Samsung", "Sony", "Google"],
+      ["USB nima uchun ishlatiladi?", "Qurilmalarni ulash va ma'lumot uzatish", "Havoni sovutish", "Ekranni yoritish", "Tovushni kuchaytirish"],
+      ["Qaysi parol eng xavfsiz hisoblanadi?", "Harf, raqam va belgilar aralashmasi", "1234", "Ismingiz", "Tug'ilgan yilingiz"],
+      ["Dasturlashda \"bug\" nima?", "Dasturdagi xato", "Kompyuter virusi", "Yangi funksiya", "Klaviatura tugmasi"],
+      ["Qaysi til veb-sahifaga interaktivlik beradi?", "JavaScript", "SQL", "Excel", "Photoshop"],
+      ["Telegram asoschisi kim?", "Pavel Durov", "Mark Sukerberg", "Ilon Mask", "Bill Geyts"],
+      ["Fishing (phishing) nima?", "Aldov yo'li bilan ma'lumot o'g'irlash", "Internet tezligini oshirish", "Fayllarni siqish", "Rasm tahrirlash"],
+      ["Quyidagilardan qaysi biri bulutli xotira xizmati?", "Google Drive", "USB flesh", "CD disk", "Printer"]
+    ]
+  }
+};
+const TOTAL = 10, TIME = 15;
+
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#1a1040"); tg.setBackgroundColor("#1a1040"); } catch(e){} }
+const haptic = (t) => { try { tg && tg.HapticFeedback.notificationOccurred(t); } catch(e){} };
+const tap = () => { try { tg && tg.HapticFeedback.impactOccurred("light"); } catch(e){} };
+
+const $ = (id) => document.getElementById(id);
+const show = (id) => { document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); $(id).classList.add("active"); };
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+let cat, qs, idx, score, correct, streak, maxStreak, timerId, timeLeft, locked, fiftyUsed, skipUsed;
+
+function getBest(k) { try { return +localStorage.getItem("quizBest_" + k) || 0; } catch(e) { return 0; } }
+function setBest(k, v) { try { localStorage.setItem("quizBest_" + k, v); } catch(e){} }
+
+function buildMenu() {
+  const box = $("cats"); box.innerHTML = "";
+  Object.entries(CATEGORIES).forEach(([key, c]) => {
+    const b = document.createElement("button");
+    b.className = "cat"; b.style.background = c.color;
+    const best = getBest(key);
+    b.innerHTML = '<span class="ic">' + c.emoji + '</span><span>' + c.name + '</span><small>' + (best ? "🏅 " + best : "Hali o'ynalmagan") + '</small>';
+    b.onclick = () => { tap(); start(key); };
+    box.appendChild(b);
+  });
+}
+
+/* Har safar boshqa savollar: avval ko'rilmaganlari tanlanadi, hammasi tugasa ro'yxat yangilanadi */
+function pickQuestions(key) {
+  const all = CATEGORIES[key].questions;
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem("quizSeen_" + key)) || []; } catch(e) {}
+  let fresh = all.filter(q => !seen.includes(q[0]));
+  if (fresh.length < TOTAL) { seen = []; fresh = all; }
+  const picked = shuffle(fresh).slice(0, TOTAL);
+  try { localStorage.setItem("quizSeen_" + key, JSON.stringify(seen.concat(picked.map(q => q[0])))); } catch(e) {}
+  return picked;
+}
+
+function start(key) {
+  cat = key;
+  const c = CATEGORIES[cat];
+  qs = pickQuestions(cat);
+  idx = 0; score = 0; correct = 0; streak = 0; maxStreak = 0; fiftyUsed = false; skipUsed = false;
+  $("fifty").disabled = false; $("skip").disabled = false;
+  $("catPill").textContent = c.emoji + " " + c.name;
+  show("quiz"); render();
+}
+
+function render() {
+  locked = false;
+  const [q, right, ...wrongs] = qs[idx];
+  $("counter").textContent = (idx + 1) + "/" + qs.length;
+  $("scoreBox").textContent = "⭐ " + score;
+  $("qText").textContent = q;
+  $("combo").textContent = streak >= 2 ? "🔥 Combo x" + streak : "";
+  const box = $("options"); box.innerHTML = "";
+  shuffle([right, ...wrongs]).forEach(text => {
+    const b = document.createElement("button");
+    b.className = "opt"; b.textContent = text; b.dataset.right = (text === right);
+    b.onclick = () => answer(b);
+    box.appendChild(b);
+  });
+  startTimer();
+}
+
+function startTimer() {
+  clearInterval(timerId);
+  timeLeft = TIME;
+  const bar = $("bar"); bar.style.transition = "none"; bar.style.transform = "scaleX(1)";
+  void bar.offsetWidth;
+  bar.style.transition = "transform " + TIME + "s linear"; bar.style.transform = "scaleX(0)";
+  timerId = setInterval(() => { timeLeft--; if (timeLeft <= 0) { clearInterval(timerId); answer(null); } }, 1000);
+}
+
+function answer(btn) {
+  if (locked) return; locked = true; clearInterval(timerId);
+  const bar = $("bar"); bar.style.transition = "none";
+  document.querySelectorAll(".opt").forEach(o => { o.disabled = true; if (o.dataset.right === "true") o.classList.add("correct"); });
+  if (btn && btn.dataset.right === "true") {
+    streak++; maxStreak = Math.max(maxStreak, streak); correct++;
+    score += 100 + timeLeft * 5 + (streak >= 2 ? (streak - 1) * 20 : 0);
+    haptic("success");
+  } else {
+    if (btn) btn.classList.add("wrong");
+    streak = 0; haptic("error");
+  }
+  $("scoreBox").textContent = "⭐ " + score;
+  $("combo").textContent = streak >= 2 ? "🔥 Combo x" + streak : "";
+  setTimeout(next, 1100);
+}
+
+function next() { idx++; idx >= qs.length ? finish() : render(); }
+
+function finish() {
+  clearInterval(timerId);
+  const best = Math.max(getBest(cat), score); setBest(cat, best);
+  const pct = correct / qs.length;
+  let emoji = "😅", rank = "Yangi boshlovchi";
+  if (pct >= 0.9) { emoji = "👑"; rank = "Bilimdon Qirol!"; }
+  else if (pct >= 0.7) { emoji = "🏆"; rank = "Zo'r bilimdon!"; }
+  else if (pct >= 0.5) { emoji = "😎"; rank = "Yaxshi natija!"; }
+  else if (pct >= 0.3) { emoji = "🙂"; rank = "Yomon emas, davom et!"; }
+  const c = CATEGORIES[cat];
+  $("endEmoji").textContent = emoji; $("rank").textContent = rank;
+  $("endCat").textContent = c.emoji + " " + c.name;
+  $("finalScore").textContent = score;
+  $("sCorrect").textContent = correct + "/" + qs.length; $("sStreak").textContent = maxStreak; $("sBest").textContent = best;
+  show("end");
+  if (pct >= 0.5) confetti();
+}
+
+$("fifty").onclick = () => {
+  if (fiftyUsed || locked) return; fiftyUsed = true; $("fifty").disabled = true; tap();
+  const wrongs = [...document.querySelectorAll(".opt")].filter(o => o.dataset.right !== "true");
+  shuffle(wrongs).slice(0, 2).forEach(o => o.classList.add("hidden"));
+};
+$("skip").onclick = () => {
+  if (skipUsed || locked) return; skipUsed = true; $("skip").disabled = true; tap();
+  locked = true; clearInterval(timerId); next();
+};
+$("again").onclick = () => start(cat);
+$("menu").onclick = () => { buildMenu(); show("start"); };
+$("share").onclick = () => {
+  const c = CATEGORIES[cat];
+  const text = "Men Bilimdon Quiz'da \"" + c.name + "\" yo'nalishida " + score + " ball to'pladim! Sen ham urinib ko'r 😎";
+  const url = "https://t.me/YOUR_BOT_USERNAME"; // <-- bot username'ingizni yozing
+  const link = "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(text);
+  tg ? tg.openTelegramLink(link) : window.open(link, "_blank");
+};
+buildMenu();
+
+/* ====== Konfetti ====== */
+function confetti() {
+  const c = $("confetti"), ctx = c.getContext("2d");
+  c.width = innerWidth; c.height = innerHeight;
+  const colors = ["#ffd166", "#ff5d73", "#2ecc71", "#4cc9f0", "#c77dff"];
+  const ps = Array.from({ length: 140 }, () => ({
+    x: Math.random() * c.width, y: -20 - Math.random() * c.height * .5,
+    r: 4 + Math.random() * 5, vy: 2 + Math.random() * 4, vx: -2 + Math.random() * 4,
+    col: colors[Math.floor(Math.random() * colors.length)], rot: Math.random() * 6
+  }));
+  let frames = 0;
+  (function loop() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ps.forEach(p => {
+      p.x += p.vx; p.y += p.vy; p.rot += .1;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.col; ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); ctx.restore();
+    });
+    if (++frames < 220) requestAnimationFrame(loop); else ctx.clearRect(0, 0, c.width, c.height);
+  })();
+}
+</script>
+</body>
+</html>
